@@ -21,6 +21,11 @@ _MANIFEST_NAMES: dict[str, tuple[float, str]] = {}
 _MANIFEST_LOCK = asyncio.Lock()
 _STREAM_LOCKS: dict[str, asyncio.Lock] = {}
 _MAX_JSON_BYTES = 24 * 1024 * 1024
+_URL_RE = re.compile(r"https?://\S+")
+
+
+def _safe_error(value: Any) -> str:
+    return _URL_RE.sub("[url]", str(value or ""))[:300]
 
 
 def is_http_url(value: str) -> bool:
@@ -406,4 +411,4 @@ async def test_addon(manifest_url: str, content_type: str, content_id: str, extr
             ],
         }
     except Exception as exc:
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "seconds": round(time.monotonic() - started, 2)}
+        return {"ok": False, "error": _safe_error(f"{type(exc).__name__}: {exc}"), "seconds": round(time.monotonic() - started, 2)}

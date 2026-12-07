@@ -30,6 +30,11 @@ from .subtitles import (
 log = logging.getLogger("syncsubr.jobs")
 
 ALIGNER_SCRIPT = Path(__file__).with_name("aligner.py")
+_URL_RE = re.compile(r"https?://\S+")
+
+
+def sanitize_detail(value: Any) -> str:
+    return _URL_RE.sub("[url]", str(value or ""))[:500]
 RETRYABLE_REASONS = {
     "media-not-found",
     "aligner-failed",
@@ -130,16 +135,18 @@ async def fetch_subtitle_text(url: str, cfg: dict[str, Any]) -> str:
 def _parse_aligner_output(stdout: str, stderr: str) -> dict[str, Any]:
     lines = [line for line in (stdout or "").strip().splitlines() if line.strip()]
     if not lines:
-        return {"ok": False, "reason": "aligner-failed", "detail": (stderr or "").strip()[-500:]}
+        return {"ok": False, "reason": "aligner-failed", "detail": sanitize_detail(stderr)}
     try:
         parsed = json.loads(lines[-1])
         if isinstance(parsed, dict) and isinstance(parsed.get("ok"), bool):
             if not parsed.get("detail") and stderr.strip():
-                parsed["detail"] = stderr.strip().splitlines()[-1][:500]
+                parsed["detail"] = sanitize_detail(stderr.strip().splitlines()[-1])
+            elif parsed.get("detail"):
+                parsed["detail"] = sanitize_detail(parsed["detail"])
             return parsed
     except (TypeError, ValueError):
         pass
-    return {"ok": False, "reason": "aligner-failed", "detail": (stderr or "").strip()[-500:]}
+    return {"ok": False, "reason": "aligner-failed", "detail": sanitize_detail(stderr)}
 
 
 def _aligner_args(
@@ -449,9 +456,9 @@ class JobManager:
                 return
 
             reason = str(result.get("reason") or "low-confidence")
-            detail = str(result.get("detail") or "")[:500]
+            detail = sanitize_detail(result.get("detail") or "")
             if not detail and stderr:
-                detail = stderr.strip().splitlines()[-1][:500]
+                detail = sanitize_detail(stderr.strip().splitlines()[-1])
             db.update_job(
                 job_id,
                 status="failed",
@@ -473,7 +480,7 @@ class JobManager:
                 job_id,
                 status="failed",
                 reason="job-error",
-                detail=str(exc)[:500],
+                detail=sanitize_detail(exc),
                 completed_at=time.time(),
             )
             log.warning("job %s failed: %s", job_id, type(exc).__name__)

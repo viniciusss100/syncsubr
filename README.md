@@ -142,7 +142,7 @@ Rotas `/api` aceitam `X-Token` ou `?token=`. As rotas do add-on usam o token no 
 ## Limitações
 
 - **Offset constante apenas:** não corrige cortes no meio do filme, anúncios ou FPS diferente. O FPS drift é detectado e o job é marcado como falha (`fps-drift-mismatch`) em vez de aplicar uma correção arriscada.
-- **Precisa do add-on de stream:** o protocolo não expõe a URL do vídeo. Sem um add-on de stream configurado e correspondente ao arquivo escolhido, não há como extrair o áudio.
+- **Precisa do add-on de stream:** o protocolo não expõe a URL do vídeo. Sem um add-on de stream configurado e correspondente ao arquivo escolhido, não há como extrair o áudio. O add-on de streams precisa retornar `url` HTTP(S) direta; streams só com `infoHash`, magnet ou `externalUrl` são ignorados.
 - **Legendas embutidas:** o add-on só sincroniza as legendas que ele mesmo lista. Faixas embutidas no MKV não passam por ele.
 - **ASS/SSA:** são convertidas para SRT (o estilo é perdido), porque o player recebe um `.srt`.
 - **Primeira execução:** pode levar de 5 a 25 segundos (streaming do áudio). O cache de fala e a pré-sincronização reduzem isso.
