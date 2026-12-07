@@ -379,6 +379,7 @@
     $("logout").addEventListener("click", () => {
       localStorage.removeItem("syncsubr_token");
       state.token = "";
+      history.replaceState(null, "", "/");
       location.reload();
     });
     $("loginForm").addEventListener("submit", async (event) => {
