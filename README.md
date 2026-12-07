@@ -2,6 +2,8 @@
 
 Porta do [stremio-syncsubs](https://github.com/klvnblst/stremio-syncsubs) para um **add-on de legendas compatível com Nuvio e Stremio**, rodando 24/7 em um VPS.
 
+**Repositório:** https://github.com/viniciusss100/syncsubr
+
 O add-on consulta seus provedores de legenda, descobre qual arquivo de vídeo o player escolheu (via `videoHash` / `filename` / `videoSize`), baixa o áudio desse arquivo, mede o offset com FFmpeg + [ffsubsync](https://github.com/smacke/ffsubsync) e entrega o `.srt` **já deslocado**, pronto para o player.
 
 **Instância desta VPS:** painel em `https://syncsubr.seudominio.com/?token=SEU_TOKEN`; o token está em `data/config.json` e nos logs do container. O host do NPM foi criado em `docker/npm/data/nginx/proxy_host/syncsubr.conf` (certificado `npm-45`).
@@ -39,12 +41,15 @@ Nuvio ──► add-on SyncSubr ──► provedor de legendas (OpenSubtitles v3
 ## Subir o serviço
 
 ```bash
-cd ~/syncsubr
+git clone https://github.com/viniciusss100/syncsubr.git
+cd syncsubr
 cp .env.example .env
 # edite .env (URL pública e, opcionalmente, a URL do AIOStreams)
 docker compose up -d --build
 docker logs -f syncsubr
 ```
+
+Nesta VPS o projeto já está em `~/syncsubr`; para atualizar basta `git pull` e `docker compose up -d --build`.
 
 O container escuta em `7005`; no host ele é publicado em `7006` por padrão (ajuste `PORT` no `.env`). Ele entra na rede Docker `proxy` com o alias `syncsubr`. O token é gerado no primeiro start e fica em `data/config.json`; o log mostra a URL do painel e do manifest.
 
