@@ -139,8 +139,11 @@ def load_config() -> dict[str, Any]:
 
 def _write(cfg: dict[str, Any]) -> None:
     ensure_dirs()
+    # Stream add-on manifest URLs contain signed credentials and live only in
+    # the environment (.env); never persist them in config.json.
+    persisted = {key: value for key, value in cfg.items() if key != "stream_addons"}
     tmp = CONFIG_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(persisted, indent=2, ensure_ascii=False), encoding="utf-8")
     try:
         os.chmod(tmp, 0o600)
     except OSError:

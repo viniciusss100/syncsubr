@@ -170,7 +170,7 @@ Rotas `/api` aceitam `X-Token` ou `?token=`. As rotas do add-on usam o token no 
 - Nenhum áudio é armazenado: apenas os vetores de fala (`.npz`) e as legendas processadas.
 - Sem telemetria, contas ou chaves de API.
 - O token protege o manifest, as legendas e o painel. Não divulgue a URL completa.
-- **A URL do AIOStreams é uma credencial:** ela contém um token assinado que dá acesso à configuração do AIO e aos serviços de debrid. Por isso ela é lida somente de `SYNCSUBR_STREAM_ADDONS` (`.env`, permissão `600`) e nunca é devolvida pelo painel/API. O painel mostra apenas a quantidade de add-ons configurados. Não faça commit do `.env`.
+- **A URL do AIOStreams é uma credencial:** ela contém um token assinado que dá acesso à configuração do AIO e aos serviços de debrid. Por isso ela é lida somente de `SYNCSUBR_STREAM_ADDONS` (`.env`, permissão `600`) e nunca é devolvida pelo painel/API nem gravada em `data/config.json`. O painel mostra apenas a quantidade de add-ons configurados. Não faça commit do `.env`.
 - Logs de `httpx` são silenciados e o access log do Uvicorn é desativado para não registrar tokens do caminho.
 - URLs de mídia não são exibidas no painel; erros e detalhes de jobs são sanitizados antes de serem gravados.
 - Para AIOStreams na rede Docker `proxy`, prefira a URL interna (`http://aiostreams:3054/stremio/...`) em vez do domínio público: evita exposição e reduz latência.
