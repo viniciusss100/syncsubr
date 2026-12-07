@@ -64,7 +64,7 @@ Depois gere o certificado Let's Encrypt no NPM e confirme que `SYNCSUBR_PUBLIC_U
 
 Enquanto estiver em HTTP, a URL completa (com token) funciona, mas trate-a como senha.
 
-> Nesta VPS o proxy host `syncsubr.seudominio.com` já está configurado e responde em HTTPS. Ele foi criado fora da UI do NPM; para passar a gerenciá-lo pela interface, recrie um Proxy Host com os mesmos valores (forward `syncsubr:7005`) e um certificado novo.
+> Nesta VPS o proxy host `syncsubr.seudominio.com` já está configurado e responde em HTTPS. Ele foi criado fora da UI do NPM; para passar a gerenciá-lo pela interface, recrie um Proxy Host com os mesmos valores (forward `syncsubr:7005`) e um certificado novo. A renovação do certificado `npm-45` está no cron `/etc/cron.d/syncsubr-cert-renew` (mensal, com recarga do Nginx).
 
 ## Usar no Nuvio
 
@@ -147,7 +147,7 @@ Rotas `/api` aceitam `X-Token` ou `?token=`. As rotas do add-on usam o token no 
 - **ASS/SSA:** são convertidas para SRT (o estilo é perdido), porque o player recebe um `.srt`.
 - **Primeira execução:** pode levar de 5 a 25 segundos (streaming do áudio). O cache de fala e a pré-sincronização reduzem isso.
 - **Links de debrid expiram:** se o áudio falhar, o job marca `media-not-found`; abra a lista de novo para renovar o cache de streams.
-- **O Nuvio já tem AutoSync local:** este add-on é útil para centralizar o processamento no VPS, funcionar em clientes sem esse recurso e usar a mesma legenda ajustada em vários dispositivos.
+- **O Nuvio já tem AutoSync local:** este add-on é útil para centralizar o processamento no VPS, funcionar em clientes sem esse recurso e usar a mesma legenda ajustada em vários dispositivos. Se você usar o AutoSync do próprio Nuvio sobre uma legenda do SyncSubr, desative-o para não aplicar dois deslocamentos.
 
 ## Privacidade e segurança
 

@@ -354,6 +354,18 @@ class JobManager:
                 str(job.get("media_hash") or ""),
                 cfg=cfg,
             )
+            if not chosen and int(job.get("attempts") or 0) <= 1:
+                # The cached stream list may be older than the debrid link. One
+                # forced refresh usually fixes expired/unavailable media URLs.
+                chosen, error = await upstream.resolve_media(
+                    str(job.get("type") or ""),
+                    str(job.get("video_id") or ""),
+                    str(job.get("media_filename") or ""),
+                    job.get("media_size"),
+                    str(job.get("media_hash") or ""),
+                    cfg=cfg,
+                    force_refresh=True,
+                )
             if not chosen:
                 db.update_job(job_id, status="failed", reason=error or "media-not-found")
                 return

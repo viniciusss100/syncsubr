@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import re
@@ -43,7 +42,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 ADDON_ID = "org.syncsubr.addon"
 ADDON_NAME = "SyncSubr"
-JOB_ID_RE = re.compile(r"^[a-f0-9]{8,64}$")
 
 
 @asynccontextmanager
@@ -333,11 +331,17 @@ async def subtitles(
             "n": item.get("addon_name", ""),
             "b": item.get("label", ""),
         }
+        source_label = str(item.get("label") or "").strip()
+        display_label = (
+            f"{item.get('addon_name') or 'SyncSubr'} · {source_label}"
+            if source_label
+            else (item.get("addon_name") or "SyncSubr")
+        )
         subtitles_payload.append(
             {
                 "url": _sync_url(request, tokens.encode_payload(payload, secret)),
                 "lang": item.get("lang") or "unknown",
-                "label": (item.get("addon_name") or "SyncSubr")[:80],
+                "label": display_label[:110],
             }
         )
         if len(prewarm_payloads) < int(cfg.get("prewarm_candidates", 0)):
