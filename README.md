@@ -6,7 +6,6 @@ Porta do [stremio-syncsubs](https://github.com/klvnblst/stremio-syncsubs) para u
 
 O add-on consulta seus provedores de legenda, descobre qual arquivo de vídeo o player escolheu (via `videoHash` / `filename` / `videoSize`), baixa o áudio desse arquivo, mede o offset com FFmpeg + [ffsubsync](https://github.com/smacke/ffsubsync) e entrega o `.srt` **já deslocado**, pronto para o player.
 
-**Instância desta VPS:** painel em `https://syncsubr.seudominio.com/?token=SEU_TOKEN`; o token está em `data/config.json` e nos logs do container. O host do NPM foi criado em `docker/npm/data/nginx/proxy_host/syncsubr.conf` (certificado `npm-45`).
 
 > **Importante:** um add-on não consegue alterar o `extraSubtitlesDelay` do player como o app original fazia no Stremio Desktop via CDP. A porta entrega uma legenda pré-ajustada. Assim, o resultado é equivalente para offsets constantes, mas não há ajuste fino manual dentro do player, nem sincronia de faixas embutidas.
 
@@ -49,7 +48,7 @@ docker compose up -d --build
 docker logs -f syncsubr
 ```
 
-Nesta VPS o projeto já está em `~/syncsubr`; para atualizar basta `git pull` e `docker compose up -d --build`.
+Se o projeto já estiver no servidor, atualize com `git pull` e `docker compose up -d --build`.
 
 O container escuta em `7005`; no host ele é publicado em `7006` por padrão (ajuste `PORT` no `.env`). Ele entra na rede Docker `proxy` com o alias `syncsubr`. O token é gerado no primeiro start e fica em `data/config.json`; o log mostra a URL do painel e do manifest.
 
@@ -69,7 +68,6 @@ Depois gere o certificado Let's Encrypt no NPM e confirme que `SYNCSUBR_PUBLIC_U
 
 Enquanto estiver em HTTP, a URL completa (com token) funciona, mas trate-a como senha.
 
-> Nesta VPS o proxy host `syncsubr.seudominio.com` já está configurado e responde em HTTPS. Ele foi criado fora da UI do NPM; para passar a gerenciá-lo pela interface, recrie um Proxy Host com os mesmos valores (forward `syncsubr:7005`) e um certificado novo. A renovação do certificado `npm-45` está no cron `/etc/cron.d/syncsubr-cert-renew` (semanal, com recarga do Nginx).
 
 ## Usar no Nuvio
 
