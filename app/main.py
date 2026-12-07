@@ -378,10 +378,11 @@ async def subtitles(
             "b": item.get("label", ""),
         }
         source_label = str(item.get("label") or "").strip()
+        source_name = item.get("addon_name") or "provedor"
         display_label = (
-            f"{item.get('addon_name') or 'SyncSubr'} · {source_label}"
+            f"SyncSubr · {source_name} · {source_label}"
             if source_label
-            else (item.get("addon_name") or "SyncSubr")
+            else f"SyncSubr · {source_name}"
         )
         sync_url = _sync_url(request, tokens.encode_payload(payload, secret))
         subtitles_payload.append(
@@ -470,6 +471,13 @@ async def sync_subtitle(token: str, sync_id: str, request: Request) -> Response:
     if job.get("status") == "done" and Path(job.get("synced_path") or "").is_file():
         if pending_original and not pending_original.done():
             pending_original.cancel()
+        log.info(
+            "sync served %s job=%s lang=%s status=done offset=%sms cached=true",
+            job.get("video_id"),
+            job_id,
+            job.get("subtitle_lang"),
+            job.get("offset_ms"),
+        )
         text = Path(job["synced_path"]).read_text(encoding="utf-8", errors="replace")
         return _subtitle_response(text, job, cached=True)
 
@@ -492,6 +500,15 @@ async def sync_subtitle(token: str, sync_id: str, request: Request) -> Response:
         except Exception:
             raise HTTPException(status_code=404, detail="Legenda ainda não disponível.")
 
+    log.info(
+        "sync served %s job=%s lang=%s status=%s reason=%s offset=%sms cached=false",
+        job.get("video_id"),
+        job_id,
+        job.get("subtitle_lang"),
+        job.get("status"),
+        job.get("reason"),
+        job.get("offset_ms"),
+    )
     text = original.read_text(encoding="utf-8", errors="replace")
     return _subtitle_response(text, job, cached=False)
 

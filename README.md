@@ -78,7 +78,7 @@ Enquanto estiver em HTTP, a URL completa (com token) funciona, mas trate-a como 
    - **Add-ons de streams**: não ficam no painel. Defina `SYNCSUBR_STREAM_ADDONS` no `.env` com a URL do manifest do AIOStreams (ou várias, separadas por vírgula) e reinicie o container. Sem isso, o SyncSubr não localiza o áudio e devolve a legenda original..
 2. Copie a **URL do add-on** mostrada no topo do painel.
 3. No Nuvio: **Configurações → Add-ons → Instalar** e cole a URL.
-4. Ao reproduzir um título, escolha uma legenda do add-on **SyncSubr**. A lista já vem agregada dos provedores configurados.
+4. Ao reproduzir um título, escolha uma legenda que comece com **`SyncSubr · ...`**. A lista já vem agregada dos provedores configurados.
 5. Na primeira vez a legenda pode abrir alguns segundos depois (ou abrir a original e sincronizar na próxima seleção). Nas próximas, o cache de fala torna tudo quase instantâneo.
 
 > Dica: desative outros add-ons de legenda se quiser evitar entradas duplicadas. O SyncSubr já agrega os provedores configurados.
@@ -148,6 +148,7 @@ Rotas `/api` aceitam `X-Token` ou `?token=`. As rotas do add-on usam o token no 
 
 | Motivo no painel | Significado | O que fazer |
 |---|---|---|
+| Lista vazia / 0 candidatos | O provedor de legendas não tem legenda para aquele título/idioma. | Adicione outro provedor no painel; a legenda que aparecer na TV veio de outro add-on ou do arquivo. |
 | `media-not-found` | O add-on de streams do `.env` não devolveu o arquivo escolhido. | Use no `.env` o mesmo AIOStreams/perfil do Nuvio; se tiver vários perfis, separe as URLs por vírgula. |
 | `media-placeholder` / `no-audio` | O link do debrid caiu num placeholder sem áudio (ex.: vídeo de erro de ~2 min). | Escolha outra fonte; o SyncSubr tenta uma release menor para obter legendas embutidas antes de desistir. |
 | `insufficient-speech` | O áudio tem pouca fala detectável no trecho analisado. | Aumente `sample_duration_seconds` ou escolha uma fonte com áudio original. |
