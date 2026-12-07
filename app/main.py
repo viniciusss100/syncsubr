@@ -133,6 +133,24 @@ def _canonical_type(value: str) -> str:
     return "series" if normalized in {"tv", "series"} else "movie"
 
 
+_SUB_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_SUB_CACHE_TTL = 120.0
+_SUB_CACHE_STALE = 1800.0
+
+
+def _cache_subtitles(key: str, items: list[dict[str, Any]] | None, *, read_stale: bool = False) -> list[dict[str, Any]] | None:
+    now = time.time()
+    cached = _SUB_CACHE.get(key)
+    if cached and now - cached[0] <= (_SUB_CACHE_STALE if read_stale else _SUB_CACHE_TTL):
+        return cached[1]
+    if items is not None:
+        _SUB_CACHE[key] = (now, items)
+        if len(_SUB_CACHE) > 300:
+            for stale_key, _ in sorted(_SUB_CACHE.items(), key=lambda item: item[1][0])[:100]:
+                _SUB_CACHE.pop(stale_key, None)
+    return None
+
+
 async def _fetch_all_subtitles(
     cfg: dict[str, Any],
     content_type: str,
@@ -143,23 +161,38 @@ async def _fetch_all_subtitles(
     if not addons:
         return []
     ua = str(cfg.get("user_agent") or "SyncSubr/1.0")
+    extras_key = upstream.extras_to_segment(extras)
 
     async def one(manifest_url: str) -> list[dict[str, Any]]:
-        try:
-            return await asyncio.wait_for(
-                upstream.fetch_subtitles(
-                    manifest_url,
-                    content_type,
-                    content_id,
-                    extras,
-                    timeout_seconds=6.5,
-                    user_agent=ua,
-                ),
-                timeout=7.0,
-            )
-        except Exception as exc:
-            log.warning("subtitle add-on failed (%s): %s", config.mask_url(manifest_url), type(exc).__name__)
-            return []
+        key = f"{manifest_url}|{content_type}|{content_id}|{extras_key}"
+        cached = _cache_subtitles(key, None)
+        if cached is not None:
+            return cached
+        last_error: Exception | None = None
+        for timeout in (5.0, 3.5):
+            try:
+                items = await asyncio.wait_for(
+                    upstream.fetch_subtitles(
+                        manifest_url,
+                        content_type,
+                        content_id,
+                        extras,
+                        timeout_seconds=timeout,
+                        user_agent=ua,
+                    ),
+                    timeout=timeout + 0.5,
+                )
+                _cache_subtitles(key, items)
+                return items
+            except Exception as exc:
+                last_error = exc
+        log.warning(
+            "subtitle add-on failed (%s): %s",
+            config.mask_url(manifest_url),
+            type(last_error).__name__ if last_error else "unknown",
+        )
+        stale = _cache_subtitles(key, None, read_stale=True)
+        return stale or []
 
     groups = await asyncio.gather(*[one(addon) for addon in addons])
     flattened: list[dict[str, Any]] = []
@@ -289,7 +322,7 @@ async def favicon() -> FileResponse:
     return FileResponse(STATIC_DIR / "logo.svg", media_type="image/svg+xml")
 
 
-@app.get("/{token}/manifest.json", include_in_schema=False)
+@app.api_route("/{token}/manifest.json", methods=["GET", "HEAD"], include_in_schema=False)
 async def manifest_token(token: str, request: Request) -> JSONResponse:
     check_path_token(token)
     return JSONResponse(addon_manifest(request))
@@ -337,9 +370,11 @@ async def subtitles(
             if source_label
             else (item.get("addon_name") or "SyncSubr")
         )
+        sync_url = _sync_url(request, tokens.encode_payload(payload, secret))
         subtitles_payload.append(
             {
-                "url": _sync_url(request, tokens.encode_payload(payload, secret)),
+                "id": sync_url,
+                "url": sync_url,
                 "lang": item.get("lang") or "unknown",
                 "label": display_label[:110],
             }
@@ -390,11 +425,17 @@ def _subtitle_response(text: str, job: dict[str, Any], *, cached: bool) -> Respo
     )
 
 
-@app.get("/{token}/sync/{sync_id}.srt", include_in_schema=False)
+@app.api_route("/{token}/sync/{sync_id}.srt", methods=["GET", "HEAD"], include_in_schema=False)
 async def sync_subtitle(token: str, sync_id: str, request: Request) -> Response:
     check_path_token(token)
     if not sync_id or len(sync_id) > 12000:
         raise HTTPException(status_code=404, detail="Not found")
+    if request.method == "HEAD":
+        return Response(
+            status_code=200,
+            media_type="application/x-subrip; charset=utf-8",
+            headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"},
+        )
     job = db.get_job(sync_id)
     if not job:
         payload = tokens.decode_payload(sync_id, _token())

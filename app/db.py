@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -104,6 +105,10 @@ def init_db() -> None:
         try:
             conn.executescript(_SCHEMA)
             conn.commit()
+            try:
+                os.chmod(config.DB_PATH, 0o600)
+            except OSError:
+                pass
         finally:
             conn.close()
 

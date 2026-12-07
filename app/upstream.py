@@ -19,6 +19,7 @@ log = logging.getLogger("syncsubr.upstream")
 
 _MANIFEST_NAMES: dict[str, tuple[float, str]] = {}
 _MANIFEST_LOCK = asyncio.Lock()
+_STREAM_LOCKS: dict[str, asyncio.Lock] = {}
 _MAX_JSON_BYTES = 24 * 1024 * 1024
 
 
@@ -333,32 +334,38 @@ async def get_streams_cached(
 
     cache_key = f"{content_type}:{content_id}"
     ttl = float(cfg.get("stream_cache_minutes", 20)) * 60
-    if not force_refresh:
-        cached = db.get_stream_cache(cache_key, ttl)
-        if cached is not None:
-            return cached, ""
+    lock = _STREAM_LOCKS.get(cache_key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _STREAM_LOCKS[cache_key] = lock
 
-    timeout = float(cfg.get("upstream_timeout_seconds", 20))
-    ua = str(cfg.get("user_agent") or "SyncSubr/1.0")
-    results = await asyncio.gather(
-        *[
-            fetch_streams(addon, content_type, content_id, timeout_seconds=timeout, user_agent=ua)
-            for addon in addons
-        ],
-        return_exceptions=True,
-    )
-    streams: list[dict[str, Any]] = []
-    errors: list[str] = []
-    for addon, result in zip(addons, results):
-        if isinstance(result, Exception):
-            errors.append(f"{addon_base(addon)[0]}: {type(result).__name__}")
-            log.warning("stream add-on failed (%s): %s", config.mask_url(addon), type(result).__name__)
-            continue
-        streams.extend(result)
+    async with lock:
+        if not force_refresh:
+            cached = db.get_stream_cache(cache_key, ttl)
+            if cached is not None:
+                return cached, ""
 
-    if streams:
-        db.set_stream_cache(cache_key, streams)
-    return streams, "; ".join(errors)
+        timeout = float(cfg.get("upstream_timeout_seconds", 20))
+        ua = str(cfg.get("user_agent") or "SyncSubr/1.0")
+        results = await asyncio.gather(
+            *[
+                fetch_streams(addon, content_type, content_id, timeout_seconds=timeout, user_agent=ua)
+                for addon in addons
+            ],
+            return_exceptions=True,
+        )
+        streams: list[dict[str, Any]] = []
+        errors: list[str] = []
+        for addon, result in zip(addons, results):
+            if isinstance(result, Exception):
+                errors.append(f"{addon_base(addon)[0]}: {type(result).__name__}")
+                log.warning("stream add-on failed (%s): %s", config.mask_url(addon), type(result).__name__)
+                continue
+            streams.extend(result)
+
+        if streams:
+            db.set_stream_cache(cache_key, streams)
+        return streams, "; ".join(errors)
 
 
 async def resolve_media(
@@ -372,6 +379,8 @@ async def resolve_media(
     force_refresh: bool = False,
 ) -> tuple[dict[str, Any] | None, str]:
     cfg = cfg or config.load_config()
+    if not (filename or video_size or video_hash):
+        return None, "media-not-found"
     streams, error = await get_streams_cached(
         content_type, content_id, cfg=cfg, force_refresh=force_refresh
     )

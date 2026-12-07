@@ -323,6 +323,7 @@ class JobManager:
             finally:
                 self._running.discard(job_id)
                 self.notify(job_id)
+                self._events.pop(job_id, None)
                 self._queue.task_done()
 
     def _media_lock(self, key: str) -> asyncio.Lock:

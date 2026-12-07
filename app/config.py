@@ -62,6 +62,16 @@ _lock = threading.RLock()
 def ensure_dirs() -> None:
     for path in (DATA_DIR, ORIGINALS_DIR, SYNCED_DIR, SPEECH_DIR, TMP_DIR):
         path.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(path, 0o700)
+        except OSError:
+            pass
+    for path in (CONFIG_PATH, DB_PATH):
+        if path.exists():
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
 
 
 def _new_token() -> str:
@@ -124,6 +134,10 @@ def _write(cfg: dict[str, Any]) -> None:
     ensure_dirs()
     tmp = CONFIG_PATH.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
     tmp.replace(CONFIG_PATH)
 
 
