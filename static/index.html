@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="referrer" content="no-referrer">
+  <title>SyncSubr — sincronia de legendas para Nuvio</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/static/logo.svg" alt="" width="44" height="44">
+      <div>
+        <h1>SyncSubr</h1>
+        <p>Legendas sincronizadas no seu servidor, para Nuvio e Stremio</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="health" class="badge badge-muted">verificando…</span>
+      <button id="logout" class="btn btn-ghost hidden" type="button">Sair</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card hero">
+      <div class="hero-copy">
+        <h2>Add-on pronto para instalar</h2>
+        <p>Adicione a URL abaixo no Nuvio em <strong>Configurações → Add-ons → Instalar</strong>. A lista de legendas do SyncSubr já entrega os arquivos ajustados ao áudio do vídeo.</p>
+      </div>
+      <div class="url-row">
+        <input id="addonUrl" type="text" readonly spellcheck="false" aria-label="URL do manifest">
+        <button id="copyAddon" class="btn" type="button">Copiar</button>
+      </div>
+      <div class="chips" id="stats">
+        <span class="chip">—</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Configuração</h2>
+          <p>O add-on consulta os provedores de legenda e usa os add-ons de stream para localizar o áudio do arquivo escolhido.</p>
+        </div>
+        <button id="saveConfig" class="btn btn-primary" type="button">Salvar</button>
+      </div>
+
+      <div class="grid">
+        <label class="field field-wide">
+          <span>Add-ons de legendas <small>(uma URL de manifest por linha)</small></span>
+          <textarea id="subtitle_addons" rows="3" spellcheck="false" placeholder="https://opensubtitles-v3.strem.io/manifest.json"></textarea>
+        </label>
+        <label class="field field-wide">
+          <span>Add-ons de streams <small>(usados só para achar o áudio; podem ser os mesmos do Nuvio)</small></span>
+          <textarea id="stream_addons" rows="3" spellcheck="false" placeholder="https://aiostreams.exemplo.com/stremio/.../manifest.json"></textarea>
+        </label>
+        <label class="field">
+          <span>Idiomas preferidos <small>(ordem de pré-sincronização)</small></span>
+          <input id="preferred_languages" type="text" placeholder="pt-BR, pt, pob, en">
+        </label>
+        <label class="field">
+          <span>URL pública <small>(opcional; vazio = detectar)</small></span>
+          <input id="public_base_url" type="text" placeholder="https://syncsubr.seudominio.com">
+        </label>
+        <label class="field">
+          <span>Máximo de legendas na lista</span>
+          <input id="max_candidates" type="number" min="1" max="300">
+        </label>
+        <label class="field">
+          <span>Pré-sincronizar N legendas</span>
+          <input id="prewarm_candidates" type="number" min="0" max="10">
+        </label>
+        <label class="field">
+          <span>Espera no download (s)</span>
+          <input id="sync_wait_seconds" type="number" min="0" max="60">
+        </label>
+        <label class="field">
+          <span>Jobs simultâneos</span>
+          <input id="max_concurrent_jobs" type="number" min="1" max="8">
+        </label>
+        <label class="field">
+          <span>Cache de streams (min)</span>
+          <input id="stream_cache_minutes" type="number" min="1" max="1440">
+        </label>
+        <label class="field">
+          <span>Faixa de áudio</span>
+          <input id="audio_stream" type="text" placeholder="a:0">
+        </label>
+      </div>
+
+      <details class="advanced">
+        <summary>Parâmetros avançados de sincronização</summary>
+        <div class="grid">
+          <label class="field"><span>Offset máximo (s)</span><input id="max_offset_seconds" type="number" min="5" max="600" step="1"></label>
+          <label class="field"><span>Amostra de áudio (s)</span><input id="sample_duration_seconds" type="number" min="60" max="3600" step="10"></label>
+          <label class="field"><span>Z-score mínimo</span><input id="min_zscore" type="number" min="1" max="20" step="0.1"></label>
+          <label class="field"><span>Peak ratio mínimo</span><input id="min_peak_ratio" type="number" min="1" max="10" step="0.05"></label>
+          <label class="field"><span>Score mínimo</span><input id="min_score" type="number" min="0" max="100000" step="10"></label>
+          <label class="field"><span>Fala mínima (s)</span><input id="min_speech_seconds" type="number" min="1" max="120" step="1"></label>
+          <label class="field"><span>Orçamento de tempo (s)</span><input id="wall_budget_seconds" type="number" min="5" max="120" step="1"></label>
+          <label class="field"><span>Timeout de stall (s)</span><input id="stall_timeout_seconds" type="number" min="1" max="30" step="0.5"></label>
+          <label class="field"><span>Cache de fala (entradas)</span><input id="speech_cache_max_entries" type="number" min="0" max="1000"></label>
+          <label class="field"><span>Retenção de jobs (h)</span><input id="job_ttl_hours" type="number" min="1" max="720"></label>
+          <label class="field"><span>Token do add-on</span><input id="token" type="text" spellcheck="false"></label>
+          <label class="field"><span>User-Agent</span><input id="user_agent" type="text"></label>
+        </div>
+      </details>
+
+      <div class="form-foot">
+        <span id="configStatus" class="muted"></span>
+        <button id="clearCache" class="btn btn-ghost" type="button">Limpar cache de streams/fala</button>
+      </div>
+    </section>
+
+    <section class="grid two">
+      <div class="card">
+        <h2>Testar legendas</h2>
+        <p class="muted">Consulta os add-ons de legenda configurados para um título de exemplo.</p>
+        <div class="grid compact">
+          <label class="field"><span>Tipo</span><select id="testSubType"><option value="movie">Filme</option><option value="series">Série</option></select></label>
+          <label class="field"><span>ID</span><input id="testSubId" type="text" value="tt0133093"></label>
+        </div>
+        <button id="testSubtitles" class="btn" type="button">Testar legendas</button>
+        <pre id="testSubOut" class="output">—</pre>
+      </div>
+
+      <div class="card">
+        <h2>Testar localização do áudio</h2>
+        <p class="muted">Mostra se o servidor encontra o stream correspondente ao arquivo do player.</p>
+        <div class="grid compact">
+          <label class="field"><span>Tipo</span><select id="testStreamType"><option value="movie">Filme</option><option value="series">Série</option></select></label>
+          <label class="field"><span>ID</span><input id="testStreamId" type="text" value="tt0133093"></label>
+          <label class="field field-wide"><span>Filename</span><input id="testStreamFilename" type="text" placeholder="The.Matrix.1999.1080p.mkv"></label>
+          <label class="field"><span>videoHash</span><input id="testStreamHash" type="text" placeholder="opcional"></label>
+          <label class="field"><span>videoSize</span><input id="testStreamSize" type="number" placeholder="opcional"></label>
+        </div>
+        <button id="testStreams" class="btn" type="button">Testar áudio</button>
+        <pre id="testStreamOut" class="output">—</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Sincronização manual</h2>
+          <p>Cole uma legenda e uma URL de mídia para testar o alinhador sem o player.</p>
+        </div>
+      </div>
+      <div class="grid">
+        <label class="field field-wide"><span>URL da legenda</span><input id="manualSubtitle" type="text" spellcheck="false" placeholder="https://.../legenda.srt"></label>
+        <label class="field field-wide"><span>URL da mídia</span><input id="manualMedia" type="text" spellcheck="false" placeholder="https://.../filme.mkv"></label>
+        <label class="field"><span>Idioma</span><input id="manualLang" type="text" placeholder="pt-BR"></label>
+        <label class="field"><span>Headers JSON <small>(opcional)</small></span><input id="manualHeaders" type="text" placeholder='{"Referer":"https://..."}'></label>
+      </div>
+      <button id="manualSync" class="btn btn-primary" type="button">Sincronizar agora</button>
+      <pre id="manualOut" class="output">—</pre>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Histórico</h2>
+          <p>Resultados recentes de sincronização, com offset, confiança e motivo de falha.</p>
+        </div>
+        <button id="refreshJobs" class="btn btn-ghost" type="button">Atualizar</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Quando</th><th>Título</th><th>Legenda</th><th>Status</th><th>Offset</th><th>Z / ratio</th><th>Ações</th></tr>
+          </thead>
+          <tbody id="jobsBody"><tr><td colspan="7" class="muted">Nenhum job ainda.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="login" class="overlay hidden">
+    <form id="loginForm" class="login-card">
+      <img src="/static/logo.svg" width="52" height="52" alt="">
+      <h2>Entrar no SyncSubr</h2>
+      <p>Informe o token do add-on para abrir o painel.</p>
+      <input id="loginToken" type="password" placeholder="Token" autocomplete="current-password">
+      <button class="btn btn-primary" type="submit">Entrar</button>
+      <span id="loginError" class="error"></span>
+    </form>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
