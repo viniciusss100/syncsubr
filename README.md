@@ -64,7 +64,7 @@ Depois gere o certificado Let's Encrypt no NPM e confirme que `SYNCSUBR_PUBLIC_U
 
 Enquanto estiver em HTTP, a URL completa (com token) funciona, mas trate-a como senha.
 
-> Nesta VPS o proxy host `syncsubr.seudominio.com` já está configurado e responde em HTTPS. Ele foi criado fora da UI do NPM; para passar a gerenciá-lo pela interface, recrie um Proxy Host com os mesmos valores (forward `syncsubr:7005`) e um certificado novo. A renovação do certificado `npm-45` está no cron `/etc/cron.d/syncsubr-cert-renew` (mensal, com recarga do Nginx).
+> Nesta VPS o proxy host `syncsubr.seudominio.com` já está configurado e responde em HTTPS. Ele foi criado fora da UI do NPM; para passar a gerenciá-lo pela interface, recrie um Proxy Host com os mesmos valores (forward `syncsubr:7005`) e um certificado novo. A renovação do certificado `npm-45` está no cron `/etc/cron.d/syncsubr-cert-renew` (semanal, com recarga do Nginx).
 
 ## Usar no Nuvio
 
@@ -101,7 +101,7 @@ Por isso é importante configurar o mesmo add-on de stream que o Nuvio usa. Se o
 | `max_candidates` | `80` | Limite de legendas na lista |
 | `prewarm_candidates` | `2` | Quantas legendas pré-sincronizar ao abrir a lista |
 | `sync_wait_seconds` | `12` | Espera máxima no download da legenda |
-| `max_concurrent_jobs` | `2` | Workers de sincronização |
+| `max_concurrent_jobs` | `2` | Workers de sincronização (requer reiniciar o container) |
 | `stream_cache_minutes` | `20` | Validade da lista de streams |
 | `audio_stream` | `a:0` | Faixa de áudio usada como referência |
 | `max_offset_seconds` | `120` | Offset máximo aceito |
