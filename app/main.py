@@ -579,6 +579,8 @@ async def api_save_config(
     cfg = config.load_config()
     if "stream_addons" in patch and patch.get("stream_addons") != previous.get("stream_addons"):
         db.clear_stream_cache()
+    if "subtitle_addons" in patch and patch.get("subtitle_addons") != previous.get("subtitle_addons"):
+        _SUB_CACHE.clear()
     base = base_url(request)
     return {
         "ok": True,
