@@ -290,6 +290,9 @@ def score_stream(
     url_lower = str(stream.get("url") or "").lower()
     if ".m3u8" in url_lower:
         score -= 80
+    if "/api/v1/debrid/" in url_lower or "/api/v1/stream/" in url_lower:
+        # Prefer direct provider URLs when the same file is offered both ways.
+        score -= 30
     if "file-unavailable" in url_lower:
         score -= 2000
     if stream_size and stream_size < 50_000_000:

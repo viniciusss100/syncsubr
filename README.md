@@ -25,6 +25,7 @@ Nuvio ──► add-on SyncSubr ──► provedor de legendas (OpenSubtitles v3
 
 - Lista de legendas agregada de um ou mais add-ons (o padrão é o OpenSubtitles v3).
 - Sincronia por offset constante, com os mesmos parâmetros e a mesma lógica estatística do projeto original: Z-score, peak ratio, score mínimo, FPS drift e cache de vetores de fala.
+- **Legenda-vs-legenda primeiro:** se o arquivo tem faixas de legenda de texto embutidas, o SyncSubr extrai a melhor referência e alinha a legenda externa contra ela. É mais rápido e costuma acertar releases diferentes. Se não houver legenda embutida ou a confiança for baixa, cai para o alinhamento por áudio.
 - Pré-sincronização em segundo plano das legendas preferidas (ex.: `pt-BR`, `pt`, `en`) assim que a lista é aberta, para a legenda abrir rápido.
 - Cache de fala por arquivo (`videoHash`), então trocar de legenda no mesmo vídeo leva menos de 1 segundo.
 - Reaproveitamento de headers de `behaviorHints.proxyHeaders.request` do add-on de stream (`Authorization`, `Referer`, `Cookie`, `User-Agent`, `x-*`).
@@ -43,7 +44,7 @@ Nuvio ──► add-on SyncSubr ──► provedor de legendas (OpenSubtitles v3
 git clone https://github.com/viniciusss100/syncsubr.git
 cd syncsubr
 cp .env.example .env
-# edite .env (URL pública e, opcionalmente, a URL do AIOStreams)
+# edite .env (URL pública, token opcional e SYNCSUBR_STREAM_ADDONS)
 docker compose up -d --build
 docker logs -f syncsubr
 ```
@@ -73,8 +74,8 @@ Enquanto estiver em HTTP, a URL completa (com token) funciona, mas trate-a como 
 
 1. Abra `https://syncsubr.seudominio.com/?token=SEU_TOKEN` e configure:
    - **Add-ons de legendas**: um manifest por linha. Padrão: `https://opensubtitles-v3.strem.io/manifest.json`.
-   - **Add-ons de streams**: a URL do manifest do AIOStreams (a mesma que você usa no Nuvio). Sem isso, o add-on não consegue achar o áudio do arquivo e devolve a legenda original.
    - **Idiomas preferidos**: ordem de pré-sincronização, ex.: `pt-BR, pt, pob, en`.
+   - **Add-ons de streams**: não ficam no painel. Defina `SYNCSUBR_STREAM_ADDONS` no `.env` com a URL do manifest do AIOStreams (ou várias, separadas por vírgula) e reinicie o container. Sem isso, o SyncSubr não localiza o áudio e devolve a legenda original..
 2. Copie a **URL do add-on** mostrada no topo do painel.
 3. No Nuvio: **Configurações → Add-ons → Instalar** e cole a URL.
 4. Ao reproduzir um título, escolha uma legenda do add-on **SyncSubr**. A lista já vem agregada dos provedores configurados.
@@ -99,7 +100,7 @@ Por isso é importante configurar o mesmo add-on de stream que o Nuvio usa. Se o
 | `public_base_url` | vazio | URL pública; vazio detecta pelos headers do proxy |
 | `token` | gerado | Token do add-on (também pode vir de `SYNCSUBR_TOKEN`) |
 | `subtitle_addons` | OpenSubtitles v3 | Provedores de legenda consultados |
-| `stream_addons` | vazio | Add-ons usados só para localizar a URL/áudio |
+| `SYNCSUBR_STREAM_ADDONS` (env) | vazio | Add-ons usados só para localizar a URL/áudio; **não aparece no painel** |
 | `preferred_languages` | `pt-BR, pt, pob, en, eng` | Ordem de pré-sincronização |
 | `max_candidates` | `80` | Limite de legendas na lista |
 | `prewarm_candidates` | `2` | Quantas legendas pré-sincronizar ao abrir a lista |
@@ -113,6 +114,7 @@ Por isso é importante configurar o mesmo add-on de stream que o Nuvio usa. Se o
 | `min_peak_ratio` | `1.55` | Separação mínima do segundo pico |
 | `min_score` | `400` | Piso de correlação |
 | `min_speech_seconds` | `10` | Fala mínima detectada |
+| `prefer_embedded_subtitles` | `true` | Tentar legenda embutida como referência antes do áudio |
 | `wall_budget_seconds` | `22` | Limite de tempo por alinhamento |
 | `stall_timeout_seconds` | `3.5` | Timeout de buffering do stream |
 | `speech_cache_max_entries` | `50` | Entradas de cache `.npz` |
@@ -142,11 +144,22 @@ Variáveis de ambiente têm prioridade sobre o painel: `SYNCSUBR_PUBLIC_URL`, `S
 
 Rotas `/api` aceitam `X-Token` ou `?token=`. As rotas do add-on usam o token no caminho.
 
+## Diagnóstico rápido
+
+| Motivo no painel | Significado | O que fazer |
+|---|---|---|
+| `media-not-found` | O add-on de streams do `.env` não devolveu o arquivo escolhido. | Use no `.env` o mesmo AIOStreams/perfil do Nuvio; se tiver vários perfis, separe as URLs por vírgula. |
+| `media-placeholder` / `no-audio` | O link do debrid caiu num placeholder sem áudio (ex.: vídeo de erro de ~2 min). | Escolha outra fonte; o SyncSubr tenta uma release menor para obter legendas embutidas antes de desistir. |
+| `insufficient-speech` | O áudio tem pouca fala detectável no trecho analisado. | Aumente `sample_duration_seconds` ou escolha uma fonte com áudio original. |
+| `low-confidence` | A legenda é de outra edição/corte ou o áudio não bate. | Escolha outra legenda; o add-on não aplica offset duvidoso. |
+| `offset-out-of-range` | O offset passou do limite configurado. | Confira a legenda ou aumente `max_offset_seconds`. |
+
 ## Limitações
 
 - **Offset constante apenas:** não corrige cortes no meio do filme, anúncios ou FPS diferente. O FPS drift é detectado e o job é marcado como falha (`fps-drift-mismatch`) em vez de aplicar uma correção arriscada.
 - **Precisa do add-on de stream:** o protocolo não expõe a URL do vídeo. Sem um add-on de stream configurado e correspondente ao arquivo escolhido, não há como extrair o áudio. O add-on de streams precisa retornar `url` HTTP(S) direta; streams só com `infoHash`, magnet ou `externalUrl` são ignorados.
-- **Legendas embutidas:** o add-on só sincroniza as legendas que ele mesmo lista. Faixas embutidas no MKV não passam por ele.
+- **Legendas embutidas:** o add-on só sincroniza as legendas que ele mesmo lista. Faixas embutidas no MKV não aparecem como opção, mas são usadas como referência para sincronizar a legenda externa.
+- **Referência embutida ruim:** se a única faixa embutida for forçada, de comentário ou incompleta, o alinhamento legenda-vs-legenda é rejeitado e o add-on tenta o áudio.
 - **ASS/SSA:** são convertidas para SRT (o estilo é perdido), porque o player recebe um `.srt`.
 - **Primeira execução:** pode levar de 5 a 25 segundos (streaming do áudio). O cache de fala e a pré-sincronização reduzem isso.
 - **Links de debrid expiram:** se o áudio falhar, o job marca `media-not-found`; abra a lista de novo para renovar o cache de streams.
@@ -157,8 +170,10 @@ Rotas `/api` aceitam `X-Token` ou `?token=`. As rotas do add-on usam o token no 
 - Nenhum áudio é armazenado: apenas os vetores de fala (`.npz`) e as legendas processadas.
 - Sem telemetria, contas ou chaves de API.
 - O token protege o manifest, as legendas e o painel. Não divulgue a URL completa.
+- **A URL do AIOStreams é uma credencial:** ela contém um token assinado que dá acesso à configuração do AIO e aos serviços de debrid. Por isso ela é lida somente de `SYNCSUBR_STREAM_ADDONS` (`.env`, permissão `600`) e nunca é devolvida pelo painel/API. O painel mostra apenas a quantidade de add-ons configurados. Não faça commit do `.env`.
 - Logs de `httpx` são silenciados e o access log do Uvicorn é desativado para não registrar tokens do caminho.
-- URLs de mídia são mascaradas no painel e nos logs.
+- URLs de mídia não são exibidas no painel; erros e detalhes de jobs são sanitizados antes de serem gravados.
+- Para AIOStreams na rede Docker `proxy`, prefira a URL interna (`http://aiostreams:3054/stremio/...`) em vez do domínio público: evita exposição e reduz latência.
 - O servidor precisa acessar seus add-ons (inclusive os internos da rede `proxy`) e as URLs de mídia do debrid.
 
 ## Estrutura

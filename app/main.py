@@ -274,10 +274,6 @@ def _ensure_payload_job(payload: dict[str, Any]) -> dict[str, Any] | None:
     return db.upsert_job(data)
 
 
-def _mask_url(url: str) -> str:
-    return config.mask_url(url or "")
-
-
 def _serialize_job(job: dict[str, Any], request: Request) -> dict[str, Any]:
     return {
         "id": job.get("id"),
@@ -297,8 +293,7 @@ def _serialize_job(job: dict[str, Any], request: Request) -> dict[str, Any]:
         "addon_name": job.get("subtitle_addon"),
         "filename": job.get("media_filename"),
         "media_size": job.get("media_size"),
-        "media_host": _mask_url(job.get("media_url") or ""),
-        "subtitle_url": _mask_url(job.get("subtitle_url") or ""),
+        "media_resolved": bool(job.get("media_url")),
         "created_at": job.get("created_at"),
         "updated_at": job.get("updated_at"),
         "completed_at": job.get("completed_at"),
@@ -326,6 +321,24 @@ async def favicon() -> FileResponse:
 async def manifest_token(token: str, request: Request) -> JSONResponse:
     check_path_token(token)
     return JSONResponse(addon_manifest(request))
+
+
+async def _prewarm_payloads(manager: JobManager, payloads: list[dict[str, Any]]) -> None:
+    await asyncio.sleep(0.4)
+    for payload in payloads:
+        cfg = config.load_config()
+        if not cfg.get("stream_addons"):
+            return
+        job = _ensure_payload_job(payload)
+        if not job:
+            return
+        await manager.wait(str(job["id"]), timeout=45, priority=20)
+        current = db.get_job(str(job["id"])) or {}
+        if current.get("reason") in {"no-stream-addon", "media-not-found", "media-placeholder", "no-audio"}:
+            return
+        if current.get("status") == "done":
+            # Speech cache is warm; the next candidate is cheap.
+            continue
 
 
 @app.get("/{token}/subtitles/{content_type}/{content_id}.json", include_in_schema=False)
@@ -382,15 +395,8 @@ async def subtitles(
         if len(prewarm_payloads) < int(cfg.get("prewarm_candidates", 0)):
             prewarm_payloads.append(payload)
 
-    prewarm_ids: list[str] = []
     if prewarm_payloads and cfg.get("stream_addons") and (filename or video_size or video_hash):
-        for payload in prewarm_payloads:
-            job = _ensure_payload_job(payload)
-            if job:
-                prewarm_ids.append(str(job["id"]))
-
-    if prewarm_ids:
-        task = asyncio.create_task(_manager(request).prewarm(prewarm_ids))
+        task = asyncio.create_task(_prewarm_payloads(_manager(request), prewarm_payloads))
         request.app.state.background.add(task)
         task.add_done_callback(request.app.state.background.discard)
 
@@ -540,7 +546,12 @@ async def api_save_config(
                 value = _NUMERIC_FIELDS[key](value)
             except (TypeError, ValueError):
                 raise HTTPException(status_code=400, detail=f"Valor inválido para {key}.")
-        if key in {"subtitle_addons", "stream_addons"}:
+        if key == "stream_addons":
+            raise HTTPException(
+                status_code=400,
+                detail="O add-on de streams é configurado apenas por SYNCSUBR_STREAM_ADDONS no .env.",
+            )
+        if key == "subtitle_addons":
             if not isinstance(value, list):
                 raise HTTPException(status_code=400, detail=f"{key} deve ser uma lista.")
             cleaned: list[str] = []
@@ -560,6 +571,8 @@ async def api_save_config(
             value = [str(item).strip() for item in value if str(item).strip()]
         if key == "audio_stream" and not str(value).strip():
             value = "a:0"
+        if key == "prefer_embedded_subtitles":
+            value = value if isinstance(value, bool) else str(value).strip().lower() in {"1", "true", "yes", "sim"}
         if key == "token":
             value = str(value).strip()
             if len(value) < 8:
@@ -577,14 +590,12 @@ async def api_save_config(
     previous = config.load_config()
     config.save_config(patch)
     cfg = config.load_config()
-    if "stream_addons" in patch and patch.get("stream_addons") != previous.get("stream_addons"):
-        db.clear_stream_cache()
     if "subtitle_addons" in patch and patch.get("subtitle_addons") != previous.get("subtitle_addons"):
         _SUB_CACHE.clear()
     base = base_url(request)
     return {
         "ok": True,
-        "config": cfg,
+        "config": config.public_config(),
         "addon_url": f"{base}/{cfg['token']}/manifest.json",
     }
 
@@ -677,30 +688,20 @@ async def api_test_streams(
     _: str = Depends(require_token),
 ) -> dict[str, Any]:
     cfg = config.load_config()
-    manifest_url = str(payload.get("manifest_url") or "").strip()
     content_type = _canonical_type(str(payload.get("type") or "movie"))
     content_id = str(payload.get("id") or "tt0133093").strip()
     filename = str(payload.get("filename") or "").strip()
     video_size = _video_size(payload.get("video_size"))
     video_hash = str(payload.get("video_hash") or "").strip()
-    if manifest_url:
-        if not upstream.is_http_url(manifest_url):
-            raise HTTPException(status_code=400, detail="URL inválida.")
-        streams = await upstream.fetch_streams(
-            manifest_url,
-            content_type,
-            content_id,
-            timeout_seconds=float(cfg.get("upstream_timeout_seconds", 20)),
-        )
-    else:
-        streams, error = await upstream.get_streams_cached(
-            content_type, content_id, cfg=cfg, force_refresh=True
-        )
-        if error and not streams:
-            return {"ok": False, "error": error, "count": 0}
+    streams, error = await upstream.get_streams_cached(
+        content_type, content_id, cfg=cfg, force_refresh=True
+    )
+    if error and not streams:
+        return {"ok": False, "error": error, "count": 0}
     chosen = upstream.choose_media_stream(streams, filename, video_size, video_hash)
     return {
         "ok": True,
+        "providers": len([url for url in cfg.get("stream_addons", []) if url]),
         "count": len(streams),
         "matched": bool(chosen),
         "match_kind": (chosen or {}).get("match_kind"),
@@ -708,9 +709,6 @@ async def api_test_streams(
         "match": {
             "filename": (chosen or {}).get("filename"),
             "video_size": (chosen or {}).get("video_size"),
-            "addon": config.mask_url((chosen or {}).get("addon") or ""),
-            "host": _mask_url((chosen or {}).get("url") or ""),
-            "headers": sorted((chosen or {}).get("headers", {}).keys()),
         }
         if chosen
         else None,
@@ -718,7 +716,6 @@ async def api_test_streams(
             {
                 "filename": (stream.get("filename") or "")[:90],
                 "video_size": stream.get("video_size"),
-                "host": _mask_url(stream.get("url") or ""),
             }
             for stream in streams[:5]
         ],

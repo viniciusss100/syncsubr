@@ -111,7 +111,14 @@
   function fillConfig(cfg) {
     state.config = cfg;
     $("subtitle_addons").value = (cfg.subtitle_addons || []).join("\n");
-    $("stream_addons").value = (cfg.stream_addons || []).join("\n");
+    const streamStatus = $("streamAddonStatus");
+    if (streamStatus) {
+      const configured = Boolean(cfg.stream_addons_configured);
+      streamStatus.textContent = configured
+        ? `Configurado via .env (${cfg.stream_addons_count || 0} add-on(s)). A URL não é exibida por segurança.`
+        : "Não configurado. Defina SYNCSUBR_STREAM_ADDONS no .env e reinicie o container.";
+      streamStatus.classList.toggle("env-warn", !configured);
+    }
     $("preferred_languages").value = (cfg.preferred_languages || []).join(", ");
     for (const field of textFields) {
       if ($(field)) $(field).value = cfg[field] ?? "";
@@ -119,12 +126,14 @@
     for (const field of numberFields) {
       if ($(field)) $(field).value = cfg[field] ?? "";
     }
+    if ($("prefer_embedded_subtitles")) {
+      $("prefer_embedded_subtitles").value = String(cfg.prefer_embedded_subtitles ?? true);
+    }
   }
 
   function collectConfig() {
     const payload = {
       subtitle_addons: $("subtitle_addons").value.split(/\r?\n/).map((v) => v.trim()).filter(Boolean),
-      stream_addons: $("stream_addons").value.split(/\r?\n/).map((v) => v.trim()).filter(Boolean),
       preferred_languages: $("preferred_languages").value.split(",").map((v) => v.trim()).filter(Boolean),
     };
     for (const field of textFields) {
@@ -140,6 +149,9 @@
         field.startsWith("min_") || field === "sample_duration_seconds" || field === "wall_budget_seconds"
         ? number
         : Math.trunc(number);
+    }
+    if ($("prefer_embedded_subtitles")) {
+      payload.prefer_embedded_subtitles = $("prefer_embedded_subtitles").value === "true";
     }
     return payload;
   }
@@ -215,6 +227,8 @@
     const reasonLabels = {
       "low-confidence": "baixa confiança",
       "insufficient-speech": "pouca fala",
+      "media-placeholder": "fonte inválida (placeholder)",
+      "no-audio": "fonte sem áudio",
       "media-not-found": "áudio não localizado",
       "no-stream-addon": "sem add-on de stream",
       "fps-drift-mismatch": "FPS incompatível",

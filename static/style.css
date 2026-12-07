@@ -234,6 +234,17 @@ tbody tr:hover td { background: rgba(148, 163, 184, 0.04); }
 .mini:hover { filter: brightness(1.15); }
 
 .muted { color: var(--muted); }
+
+.env-note {
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.06);
+  color: var(--muted);
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+.env-note code { color: #c4d0e2; }
+.env-warn { border-color: rgba(251, 191, 36, 0.55); color: #fbbf24; }
 .error { color: var(--error); font-size: 0.82rem; min-height: 1.2em; }
 .hidden { display: none !important; }
 

@@ -53,10 +53,10 @@
           <span>Add-ons de legendas <small>(uma URL de manifest por linha)</small></span>
           <textarea id="subtitle_addons" rows="3" spellcheck="false" placeholder="https://opensubtitles-v3.strem.io/manifest.json"></textarea>
         </label>
-        <label class="field field-wide">
-          <span>Add-ons de streams <small>(usados só para achar o áudio; podem ser os mesmos do Nuvio)</small></span>
-          <textarea id="stream_addons" rows="3" spellcheck="false" placeholder="https://aiostreams.exemplo.com/stremio/.../manifest.json"></textarea>
-        </label>
+        <div class="field field-wide">
+          <span>Add-ons de streams <small>(somente no .env — a URL não é exibida)</small></span>
+          <div id="streamAddonStatus" class="env-note">Definido por <code>SYNCSUBR_STREAM_ADDONS</code> no <code>.env</code>.</div>
+        </div>
         <label class="field">
           <span>Idiomas preferidos <small>(ordem de pré-sincronização)</small></span>
           <input id="preferred_languages" type="text" placeholder="pt-BR, pt, pob, en">

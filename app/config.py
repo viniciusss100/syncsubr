@@ -44,6 +44,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "min_speech_seconds": 10,
     "wall_budget_seconds": 22,
     "stall_timeout_seconds": 3.5,
+    # Try the media's embedded text subtitles before decoding audio. This is
+    # faster and often more accurate when the selected file has a subtitle track.
+    "prefer_embedded_subtitles": True,
     # Which audio track of the media file is used for the speech reference.
     "audio_stream": "a:0",
     # Maintenance / limits.
@@ -103,7 +106,11 @@ def load_config() -> dict[str, Any]:
             try:
                 stored = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 if isinstance(stored, dict):
-                    cfg.update({key: value for key, value in stored.items() if key in DEFAULT_CONFIG})
+                    cfg.update({
+                        key: value
+                        for key, value in stored.items()
+                        if key in DEFAULT_CONFIG and key != "stream_addons"
+                    })
             except (OSError, ValueError):
                 pass
 
@@ -147,6 +154,8 @@ def save_config(patch: dict[str, Any]) -> dict[str, Any]:
         for key, value in patch.items():
             if key not in DEFAULT_CONFIG:
                 continue
+            if key == "stream_addons":
+                continue
             if key == "token" and not value:
                 continue
             if key in {"subtitle_addons", "stream_addons", "preferred_languages"}:
@@ -159,19 +168,31 @@ def save_config(patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def public_config() -> dict[str, Any]:
-    """Config returned to the authenticated web panel (secrets included)."""
+    """Config returned to the authenticated web panel.
+
+    Stream add-ons are intentionally omitted: their manifest URLs usually carry
+    signed tokens that grant access to debrid accounts and provider metadata.
+    """
     cfg = load_config()
-    return {key: cfg.get(key, value) for key, value in DEFAULT_CONFIG.items()}
+    data = {
+        key: cfg.get(key, value)
+        for key, value in DEFAULT_CONFIG.items()
+        if key != "stream_addons"
+    }
+    streams = [url for url in cfg.get("stream_addons", []) if url]
+    data["stream_addons_configured"] = bool(streams)
+    data["stream_addons_count"] = len(streams)
+    return data
 
 
 def mask_url(url: str) -> str:
+    """Return only scheme + host so manifest paths/tokens never leak."""
     if not url:
         return ""
     try:
         parts = urlsplit(url)
-        path = parts.path
-        if len(path) > 40:
-            path = path[:18] + "…" + path[-12:]
-        return f"{parts.scheme}://{parts.netloc}{path}"
+        if parts.netloc:
+            return f"{parts.scheme}://{parts.netloc}"
     except Exception:
-        return url[:48] + "…"
+        pass
+    return "configurado"

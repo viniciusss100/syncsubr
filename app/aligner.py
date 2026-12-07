@@ -505,9 +505,15 @@ def _evaluate(
     ref_duration_seconds = float(len(ref_speech)) / float(SAMPLE_RATE)
 
     if len(ref_speech) == 0 or speech_seconds < args.min_speech_seconds:
+        if len(ref_speech) == 0:
+            reason = "no-audio"
+        elif ref_duration_seconds <= 150.0 and speech_seconds < 1.0:
+            reason = "media-placeholder"
+        else:
+            reason = "insufficient-speech"
         return {
             "ok": False,
-            "reason": "insufficient-speech",
+            "reason": reason,
             "speechSeconds": round(speech_seconds, 2),
             "refDurationSeconds": round(ref_duration_seconds, 2),
             "method": method,
