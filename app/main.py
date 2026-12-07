@@ -564,13 +564,19 @@ async def api_save_config(
             value = str(value).strip()
             if len(value) < 8:
                 raise HTTPException(status_code=400, detail="O token deve ter ao menos 8 caracteres.")
+            if os.environ.get("SYNCSUBR_TOKEN") and value != os.environ.get("SYNCSUBR_TOKEN"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="O token é definido pela variável de ambiente SYNCSUBR_TOKEN.",
+                )
         if key == "public_base_url":
             value = str(value).strip().rstrip("/")
             if value and not upstream.is_http_url(value):
                 raise HTTPException(status_code=400, detail="public_base_url inválida.")
         patch[key] = value
     previous = config.load_config()
-    cfg = config.save_config(patch)
+    config.save_config(patch)
+    cfg = config.load_config()
     if "stream_addons" in patch and patch.get("stream_addons") != previous.get("stream_addons"):
         db.clear_stream_cache()
     base = base_url(request)
