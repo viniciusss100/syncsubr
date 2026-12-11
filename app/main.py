@@ -122,7 +122,8 @@ def addon_manifest(request: Request) -> dict[str, Any]:
         "As legendas são entregues já ajustadas, processadas no seu servidor.",
         "logo": f"{base}/static/logo.svg",
         "types": ["movie", "series"],
-        "resources": [{"name": "subtitles", "types": ["movie", "series"]}],
+        "idPrefixes": ["tt"],
+        "resources": [{"name": "subtitles", "types": ["movie", "series"], "idPrefixes": ["tt"]}],
         "catalogs": [],
         "behaviorHints": {"configurable": False, "configurationRequired": False},
     }
